@@ -1378,7 +1378,7 @@ els.invoiceDate.value =
       if (ready) {
         offerLine = `🎉 Congratulations! You're eligible for *${ready.rewardDesc}* — free! Ask in-store to claim.`;
       } else if (inProgress) {
-        offerLine = `🎁 Pay ₹${Number(inProgress.remaining).toLocaleString('en-IN')} more this season for *${inProgress.rewardDesc}* free!`;
+        offerLine = `🎁 Pay ₹${Number(inProgress.remaining).toLocaleString('en-IN')} more this season for *${inProgress.rewardDesc}* free! Offer expires 31 Dec 2026.`;
       }
     }
 
