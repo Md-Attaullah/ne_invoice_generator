@@ -180,6 +180,60 @@
     }
   }
 
+  /* ---- TOAST NOTIFICATION (success / error / info) ---- */
+  (function injectToastStyles(){
+    const st = document.createElement('style');
+    st.textContent = `
+      #toastHost{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:100000;pointer-events:none;padding:0 12px;}
+      .toast{pointer-events:auto;max-width:520px;width:100%;padding:12px 16px;border-radius:12px;font-size:15px;font-weight:600;line-height:1.35;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.28);opacity:0;transform:translateY(-12px);transition:opacity .25s ease,transform .25s ease;word-break:break-word;}
+      .toast.show{opacity:1;transform:translateY(0);}
+      .toast.success{background:#16a34a;}
+      .toast.error{background:#dc2626;}
+      .toast.info{background:#2563eb;}
+    `;
+    document.head.appendChild(st);
+  })();
+  function showToast(message, type = 'info', ms = 3500){
+    let host = document.getElementById('toastHost');
+    if (!host){ host = document.createElement('div'); host.id = 'toastHost'; document.body.appendChild(host); }
+    const t = document.createElement('div');
+    t.className = 'toast ' + type;
+    t.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    t.textContent = message;
+    host.appendChild(t);
+    requestAnimationFrame(() => t.classList.add('show'));
+    const close = () => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); };
+    t.addEventListener('click', close);
+    setTimeout(close, ms);
+  }
+
+  /* ---- AUTO UPPERCASE for all text inputs ---- */
+  function shouldUpper(el){
+    if (!el || !el.tagName) return false;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA') return true;
+    if (tag !== 'INPUT') return false;
+    const type = (el.getAttribute('type') || 'text').toLowerCase();
+    return type === 'text' || type === 'search';
+  }
+  // Capture phase => runs BEFORE the field's own input handlers,
+  // so they always see the already-uppercased value.
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (!shouldUpper(el)) return;
+    const v = el.value, u = v.toUpperCase();
+    if (v !== u){
+      const a = el.selectionStart, b = el.selectionEnd;
+      el.value = u;
+      try { el.setSelectionRange(a, b); } catch(_){}
+    }
+  }, true);
+  function applyAutoCaps(root = document){
+    root.querySelectorAll('input,textarea').forEach(el => {
+      if (shouldUpper(el)) el.setAttribute('autocapitalize', 'characters');
+    });
+  }
+
   // Date-only formatter (DD-MM-YYYY)
   function formatDateOnly(isoOrStr) {
     if (!isoOrStr) return '';
@@ -474,7 +528,7 @@ els.invoiceDate.value =
     try{ localStorage.setItem(CUSTOMERS_KEY, JSON.stringify(list.slice(-CUSTOMERS_CAP))); }catch(_){}
   }
   function upsertCustomerCache(name, phone10){
-    name = (name || '').trim();
+    name = (name || '').trim().toUpperCase();
     if (!name || !/^\d{10}$/.test(phone10)) return;
     const list = loadCustomerCache();
     const idx = list.findIndex(c => c.phone === phone10);
@@ -591,7 +645,7 @@ els.invoiceDate.value =
       match: matchCustomersByName,
       renderLine: (item) => ({ main: item.name, sub: item.phone }),
       onPick: (item) => {
-        els.customerName.value = item.name;
+        els.customerName.value = String(item.name || '').toUpperCase();
         els.customerPhone.value = item.phone;
         validatePhone();
         if (/^\d{10}$/.test(item.phone)) {
@@ -610,7 +664,7 @@ els.invoiceDate.value =
       renderLine: (item) => ({ main: item.phone, sub: item.name }),
       onPick: (item) => {
         els.customerPhone.value = item.phone;
-        els.customerName.value = item.name;
+        els.customerName.value = String(item.name || '').toUpperCase();
         validatePhone();
         showStatsLoading(preferInlineEl());
         fetchVisitStatsDebounced(item.phone);
@@ -638,7 +692,7 @@ els.invoiceDate.value =
       // Instant local autofill while the server visit-stats call is in flight.
       const cached = findCustomerByPhone(phone10);
       if (cached && !els.customerName.value.trim()) {
-        els.customerName.value = cached.name;
+        els.customerName.value = String(cached.name || '').toUpperCase();
       }
       showStatsLoading(preferInlineEl());
       fetchVisitStatsDebounced(phone10);
@@ -692,8 +746,8 @@ els.invoiceDate.value =
         if (last10.length === 10) { els.customerPhone.value = last10; validatePhone(); }
 
         if (c.name) {
-          if (Array.isArray(c.name)) els.customerName.value = c.name[0] || els.customerName.value;
-          else if (typeof c.name === 'string') els.customerName.value = c.name || els.customerName.value;
+          if (Array.isArray(c.name)) els.customerName.value = String(c.name[0] || els.customerName.value).toUpperCase();
+          else if (typeof c.name === 'string') els.customerName.value = String(c.name || els.customerName.value).toUpperCase();
         }
 
         const phone10 = els.customerPhone.value;
@@ -716,7 +770,7 @@ els.invoiceDate.value =
   function liToObj(li){
     const obj = {
       type: li.querySelector('[data-f="type"]').value || '',
-      name: (li.querySelector('[data-f="name"]').value || '').trim() || (li.querySelector('[data-f="type"]').value || 'Item'),
+      name: ((li.querySelector('[data-f="name"]').value || '').trim() || (li.querySelector('[data-f="type"]').value || 'Item')).toUpperCase(),
       qty:  toNumber(li.querySelector('[data-f="qty"]').value),
       rate: toNumber(li.querySelector('[data-f="rate"]').value)
     };
@@ -766,8 +820,8 @@ els.invoiceDate.value =
 
     li.addEventListener('input', (e)=>{
       if (e.target === typeEl){
-        if ((!nameEl.value || ITEM_OPTIONS.includes(nameEl.value)) && typeEl.value) {
-          nameEl.value = typeEl.value.slice(0, NAME_MAX);
+        if ((!nameEl.value || ITEM_OPTIONS.some(o => o.toUpperCase() === nameEl.value.toUpperCase())) && typeEl.value) {
+          nameEl.value = typeEl.value.slice(0, NAME_MAX).toUpperCase();
           updateNameCounter(nameEl, ccEl);
         }
       }
@@ -778,7 +832,7 @@ els.invoiceDate.value =
     li.querySelector('.del').addEventListener('click', ()=>{ li.remove(); updateItemNumbers(); recalc(); persist(); });
   }
   function addItem(obj={type:'',name:'',qty:1,rate:''}, { atTop = true } = {}){
-    const safeName = (obj.name || obj.type || '').slice(0, NAME_MAX).replace(/"/g,'&quot;');
+    const safeName = (obj.name || obj.type || '').slice(0, NAME_MAX).toUpperCase().replace(/"/g,'&quot;');
     const li = document.createElement('li'); li.className='item';
     li.innerHTML = `
       <div class="item-header">
@@ -819,7 +873,7 @@ els.invoiceDate.value =
     `;
     if (atTop && els.itemsList.firstChild) els.itemsList.insertBefore(li, els.itemsList.firstChild);
     else els.itemsList.appendChild(li);
-    attachLi(li); updateLi(li); updateItemNumbers(); recalc();
+    attachLi(li); applyAutoCaps(li); updateLi(li); updateItemNumbers(); recalc();
   }
 
   // Quickline parse & actions
@@ -834,7 +888,7 @@ els.invoiceDate.value =
       name = parts.slice(0, i+1); break;
     }
     if(name.length===0) name = [parts[0]];
-    const nm = name.join(' ').slice(0, NAME_MAX);
+    const nm = name.join(' ').slice(0, NAME_MAX).toUpperCase();
     return { name: nm, qty, rate: rate===''?'':rate };
   }
   function addFromQuickline(){
@@ -1175,7 +1229,7 @@ els.invoiceDate.value =
       }
     }
 
-    if(!ok && forAction!=='general'){ alert('Please correct highlighted fields.'); }
+    if(!ok && forAction!=='general'){ showToast('Please correct the highlighted fields.', 'error'); }
     return ok;
   }
 
@@ -1663,7 +1717,7 @@ els.invoiceDate.value =
       token: AUTH_TOKEN,
       invoiceNumber: els.invoiceNumber.value || '',
       invoiceDate: els.invoiceDate.value || '',
-      customerName: els.customerName.value || '',
+      customerName: (els.customerName.value || '').toUpperCase(),
       customerPhone: els.customerPhone.value || '',
       itemsBreakdown: els.itemsBreakdown.value || '',
       itemsCountQty: els.itemsCountQty.value || '0',
@@ -1686,9 +1740,12 @@ els.invoiceDate.value =
     return payload;
   }
 
+  let lastPushError = '';
+
   async function pushToGoogleSheet(opts = {}) {
     const { alertOnResult = true } = opts;
-    if (!validateAll('push')) { if (alertOnResult) alert('Please correct highlighted fields.'); return false; }
+    lastPushError = '';
+    if (!validateAll('push')) { lastPushError = 'Please correct the highlighted fields.'; return false; }
 
     const payload = await collectInvoicePayload();
     try {
@@ -1697,17 +1754,21 @@ els.invoiceDate.value =
 
       const res = await fetch(WEB_APP_URL, { method: 'POST', body: form });
 
-      let ok = false, data = null;
-      try { data = await res.json(); ok = !!(data && data.ok); } catch (_) { ok = res.ok; }
+      // Read the body once, then try to parse it as JSON.
+      const raw = await res.text().catch(() => '');
+      let data = null;
+      try { data = JSON.parse(raw); } catch (_) {}
+      const ok = data ? !!data.ok : res.ok;
 
-      if (!ok && alertOnResult) {
-        const txt = data?.error ? String(data.error) : (await res.text().catch(() => '')) || '';
-        alert('Failed to save to Google Sheet ❌' + (txt ? '\n' + txt.slice(0, 500) : ''));
+      if (!ok) {
+        lastPushError = (data && data.error) ? String(data.error).slice(0, 300) : `Server error (${res.status || 'no response'}).`;
+        if (alertOnResult) showToast('Failed to save to Google Sheet ❌ ' + lastPushError, 'error', 5000);
       }
       return ok;
     } catch (err) {
       console.error(err);
-      if (alertOnResult) alert('Network error while saving to Google Sheet.');
+      lastPushError = 'Network error. Check your internet connection.';
+      if (alertOnResult) showToast('Failed to save to Google Sheet ❌ ' + lastPushError, 'error', 5000);
       return false;
     }
   }
@@ -1742,16 +1803,27 @@ els.invoiceDate.value =
   if (els.saveBtn){
     els.saveBtn.addEventListener('click', async ()=>{
       if (!validateAll('push')) return;
-      setBtnLoading(els.saveBtn, true, 'Saving…', null);
+      const normalLabel = els.saveBtn.textContent;
+      els.saveBtn.disabled = true;
+      els.saveBtn.textContent = '⏳ Saving…';
       try {
-        const ok = await pushToGoogleSheet({ alertOnResult: true });
-        if (ok && /^\d{10}$/.test(els.customerPhone.value)) {
-          upsertCustomerCache(els.customerName.value, els.customerPhone.value);
-          await pullAndRenderVisitStats(els.customerPhone.value);
-          if (els.previewCard.style.display !== 'none') renderPreview();
+        const ok = await pushToGoogleSheet({ alertOnResult: false });
+        if (ok) {
+          showToast(`Saved to Google Sheet ✅ (${els.invoiceNumber.value})`, 'success');
+          if (/^\d{10}$/.test(els.customerPhone.value)) {
+            upsertCustomerCache(els.customerName.value, els.customerPhone.value);
+            await pullAndRenderVisitStats(els.customerPhone.value);
+            if (els.previewCard.style.display !== 'none') renderPreview();
+          }
+        } else {
+          showToast('Failed to save to Google Sheet ❌ ' + (lastPushError || 'Please try again.'), 'error', 5000);
         }
+      } catch (err) {
+        console.error(err);
+        showToast('Unexpected error while saving ❌', 'error', 5000);
       } finally {
-        setBtnLoading(els.saveBtn, false, null, 'Save to Google Sheet');
+        els.saveBtn.disabled = false;
+        els.saveBtn.textContent = normalLabel;
       }
     });
   }
@@ -2022,6 +2094,7 @@ els.invoiceDate.value =
   }
 
   // Boot
+  applyAutoCaps();
   load();
   setTab('items');
   initializeInvoiceDisplay();
